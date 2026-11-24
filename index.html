@@ -402,7 +402,7 @@
       <circle cx="256" cy="85" r="18" fill="#00e5ff"/>
     </svg>
     <span>Contrôleur FP-10 Pro</span>
-    <span class="version-tag">v49</span>
+    <span class="version-tag">v50</span>
   </h1>
 
   <div class="status-card">
@@ -482,27 +482,6 @@
     <span id="phone-volume-value" class="volume-value">50</span>
   </div>
 
-  <div class="volume-row" id="fluid-volume-row" style="margin: 8px auto; display:none;">
-    <span class="volume-label" title="Volume interne de FluidSynth">🎛️</span>
-    <input type="range" id="fluid-slider" min="0" max="127" value="100" oninput="onFluidVolume(this.value)">
-    <span id="fluid-value" class="volume-value">100</span>
-  </div>
-  <details id="fluid-panel" style="display:none; margin: 4px auto 8px; max-width:500px; width:100%;">
-    <summary style="cursor:pointer; font-size:0.85rem;">🎛️ Réglage FluidSynth</summary>
-    <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px; font-size:0.85rem;">
-      <label>Appareil MIDI cible (l'app FluidSynth doit y apparaître)</label>
-      <select id="fluid-target" onchange="onFluidTarget()"></select>
-      <button class="btn btn-secondary btn-small" onclick="refreshFluidTargets()">🔄 Chercher les appareils</button>
-      <label>Message envoyé par le curseur</label>
-      <select id="fluid-mode" onchange="onFluidMode(this.value)">
-        <option value="cc1">CC7 (volume) – canal 1</option>
-        <option value="ccall">CC7 (volume) – les 16 canaux</option>
-        <option value="master">Volume général (SysEx master)</option>
-      </select>
-      <div id="fluid-status" style="opacity:0.8;">Aucune cible choisie</div>
-    </div>
-  </details>
-
   <div class="grid" id="button-grid"></div>
   </div>
 
@@ -563,6 +542,16 @@
           <option value="13">Ch 13</option><option value="14">Ch 14</option><option value="15">Ch 15</option><option value="16">Ch 16</option>
         </select>
         <input type="number" id="btn-pc" placeholder="Aucun (vide)">
+      </div>
+
+      <div id="phonevol-box" style="display:none; margin-top:10px;">
+        <label style="margin-top:6px;">📱 Volume du téléphone (réglé quand on appuie sur le bouton)</label>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input type="checkbox" id="btn-phonevol-on" style="width:auto;" title="Régler le volume à l'appui">
+          <input type="range" id="btn-phonevol" min="0" max="100" value="0" style="flex:1;"
+                 oninput="document.getElementById('btn-phonevol-val').innerText = this.value; document.getElementById('btn-phonevol-on').checked = true;">
+          <span id="btn-phonevol-val" style="min-width:2.5em; text-align:right;">0</span>
+        </div>
       </div>
 
       <div class="modal-actions">
@@ -755,87 +744,6 @@
       document.getElementById('phone-volume-row').style.display = 'flex';
       refreshPhoneVolume();
       setInterval(refreshPhoneVolume, 1500);   // suit aussi les boutons physiques de volume
-    }
-
-    // ===== Volume interne de FluidSynth (MIDI envoyé via l'API MIDI d'Android) =====
-    let fluidTimer = null;
-
-    function sendFluidVolume(v) {
-      if (!window.AndroidMidi) return;
-      const mode = document.getElementById('fluid-mode').value;
-      const hx = n => ('0' + n.toString(16)).slice(-2);
-      let msgs = [];
-      if (mode === 'cc1') {
-        msgs = [[0xB0, 7, v]];
-      } else if (mode === 'ccall') {
-        for (let ch = 0; ch < 16; ch++) msgs.push([0xB0 + ch, 7, v]);
-      } else {
-        const val = Math.round(v / 127 * 16383);
-        msgs = [[0xF0, 0x7F, 0x7F, 0x04, 0x01, val & 0x7F, (val >> 7) & 0x7F, 0xF7]];
-      }
-      AndroidMidi.fluidSend(msgs.map(m => m.map(hx).join(' ')).join(' '));
-    }
-
-    function onFluidVolume(val) {
-      const v = Math.max(0, Math.min(127, parseInt(val, 10)));
-      if (isNaN(v)) return;
-      document.getElementById('fluid-value').innerText = v;
-      try { localStorage.setItem('fp10_fluid_volume', v); } catch (e) {}
-      clearTimeout(fluidTimer);
-      fluidTimer = setTimeout(() => sendFluidVolume(v), 30);
-    }
-
-    function onFluidMode(m) {
-      try { localStorage.setItem('fp10_fluid_mode', m); } catch (e) {}
-    }
-
-    function refreshFluidTargets() {
-      if (!window.AndroidMidi) return;
-      const sel = document.getElementById('fluid-target');
-      let list = [];
-      try { list = JSON.parse(AndroidMidi.fluidList()); } catch (e) {}
-      sel.innerHTML = '';
-      if (!list.length) {
-        const o = document.createElement('option');
-        o.value = ''; o.textContent = '(aucun appareil MIDI trouvé)';
-        sel.appendChild(o);
-        return;
-      }
-      const ph = document.createElement('option');
-      ph.value = ''; ph.textContent = '— choisir —';
-      sel.appendChild(ph);
-      list.forEach(d => {
-        const o = document.createElement('option');
-        o.value = d.index; o.textContent = d.name;
-        sel.appendChild(o);
-      });
-    }
-
-    function onFluidTarget() {
-      const v = document.getElementById('fluid-target').value;
-      if (v !== '') AndroidMidi.fluidSelect(parseInt(v, 10));
-    }
-
-    window.onFluidStatus = function (txt) {
-      const el = document.getElementById('fluid-status');
-      if (el) el.innerText = txt;
-    };
-
-    function initFluid() {
-      if (!window.AndroidMidi) return;
-      document.getElementById('fluid-volume-row').style.display = 'flex';
-      document.getElementById('fluid-panel').style.display = 'block';
-      try {
-        const m = localStorage.getItem('fp10_fluid_mode');
-        if (m) document.getElementById('fluid-mode').value = m;
-        const v = localStorage.getItem('fp10_fluid_volume');
-        if (v !== null) {
-          document.getElementById('fluid-slider').value = v;
-          document.getElementById('fluid-value').innerText = v;
-        }
-      } catch (e) {}
-      refreshFluidTargets();
-      window.onFluidStatus(AndroidMidi.fluidStatus());
     }
 
     function restoreVolumeControls() {
@@ -1193,6 +1101,15 @@
     }
 
     async function triggerMidiWithDelay(config) {
+      // Volume du téléphone propre à ce bouton (app Android seulement)
+      if (window.AndroidMidi && config.phoneVolume !== undefined && config.phoneVolume !== null && config.phoneVolume !== '') {
+        const pv = parseInt(config.phoneVolume, 10);
+        if (!isNaN(pv)) {
+          AndroidMidi.setMediaVolume(Math.max(0, Math.min(100, pv)));
+          refreshPhoneVolume();
+        }
+      }
+
       if (!midiOutput) {
         alert("Aucun périphérique MIDI sélectionné !");
         return;
@@ -1278,6 +1195,8 @@
         document.getElementById('btn-label').value = b.label;
         document.getElementById('btn-pc').value = (b.pc !== undefined) ? b.pc : "";
         document.getElementById('btn-pc-channel').value = (b.pcChannel !== undefined) ? b.pcChannel : "1";
+        const pvOld = (b.phoneVolume !== undefined && b.phoneVolume !== null && b.phoneVolume !== '') ? parseInt(b.phoneVolume, 10) : NaN;
+        setPhoneVolField(!isNaN(pvOld), isNaN(pvOld) ? 0 : pvOld);
 
         if (b.sysex) b.sysex.forEach(val => addSysexInput(val));
         if (b.cc) b.cc.forEach(val => addCcInput(val));
@@ -1289,10 +1208,12 @@
         document.getElementById('btn-label').value = "";
         document.getElementById('btn-pc').value = "";
         document.getElementById('btn-pc-channel').value = "1"; // Force Canal 1
+        setPhoneVolField(true, 0);   // nouveau bouton : volume du téléphone à 0 par défaut
         document.getElementById('btn-delete').style.display = "none";
         document.getElementById('btn-duplicate').style.display = "none";
       }
 
+      document.getElementById('phonevol-box').style.display = window.AndroidMidi ? 'block' : 'none';
       modal.style.display = "flex";
     }
 
@@ -1354,6 +1275,12 @@
 
     function closeModal() { document.getElementById('modal').style.display = "none"; }
 
+    function setPhoneVolField(on, value) {
+      document.getElementById('btn-phonevol-on').checked = on;
+      document.getElementById('btn-phonevol').value = value;
+      document.getElementById('btn-phonevol-val').innerText = value;
+    }
+
     function readButtonFromModal() {
       const label = document.getElementById('btn-label').value || "Bouton";
       const pc = document.getElementById('btn-pc').value.trim();
@@ -1369,7 +1296,10 @@
         return val ? `${ch},${val}` : null;
       }).filter(v => v !== null);
 
-      return { label, pc, pcChannel, cc: ccList, sysex: sysexList };
+      const pvOn = document.getElementById('btn-phonevol-on').checked;
+      const phoneVolume = pvOn ? parseInt(document.getElementById('btn-phonevol').value, 10) : "";
+
+      return { label, pc, pcChannel, cc: ccList, sysex: sysexList, phoneVolume };
     }
 
     function saveButton() {
@@ -1660,7 +1590,6 @@
     initMIDI();
     renderDelays();
     initPhoneVolume();
-    initFluid();
     requestWakeLock();
     restoreVolumeControls();
   </script>
