@@ -402,7 +402,7 @@
       <circle cx="256" cy="85" r="18" fill="#00e5ff"/>
     </svg>
     <span>Contrôleur FP-10 Pro</span>
-    <span class="version-tag">v50</span>
+    <span class="version-tag">v51</span>
   </h1>
 
   <div class="status-card">
@@ -474,12 +474,6 @@
     <span class="volume-label">🔊</span>
     <input type="range" id="volume-slider" min="0" max="100" value="100" oninput="onVolumeChange(this.value)">
     <span id="volume-value" class="volume-value">100</span>
-  </div>
-
-  <div class="volume-row" id="phone-volume-row" style="margin: 8px auto; display:none;">
-    <span class="volume-label" title="Volume du téléphone (FluidSynth et autres apps)">📱</span>
-    <input type="range" id="phone-volume-slider" min="0" max="100" value="50" oninput="onPhoneVolume(this.value)">
-    <span id="phone-volume-value" class="volume-value">50</span>
   </div>
 
   <div class="grid" id="button-grid"></div>
@@ -722,28 +716,6 @@
       const cs = rolandChecksum([...VOLUME_SYSEX_ADDR, val]);
       const msg = [...VOLUME_SYSEX_HEADER, ...VOLUME_SYSEX_ADDR, val, cs, 0xF7];
       midiOutput.send(new Uint8Array(msg));
-    }
-
-    // ===== Volume du téléphone (flux « Média » d'Android : FluidSynth, etc.) =====
-    function onPhoneVolume(val) {
-      document.getElementById('phone-volume-value').innerText = val;
-      if (window.AndroidMidi) AndroidMidi.setMediaVolume(parseInt(val, 10));
-    }
-
-    function refreshPhoneVolume() {
-      if (!window.AndroidMidi) return;
-      const slider = document.getElementById('phone-volume-slider');
-      if (document.activeElement === slider) return;   // pas pendant qu'on le touche
-      const v = AndroidMidi.getMediaVolume();
-      slider.value = v;
-      document.getElementById('phone-volume-value').innerText = v;
-    }
-
-    function initPhoneVolume() {
-      if (!window.AndroidMidi) return;
-      document.getElementById('phone-volume-row').style.display = 'flex';
-      refreshPhoneVolume();
-      setInterval(refreshPhoneVolume, 1500);   // suit aussi les boutons physiques de volume
     }
 
     function restoreVolumeControls() {
@@ -1106,7 +1078,6 @@
         const pv = parseInt(config.phoneVolume, 10);
         if (!isNaN(pv)) {
           AndroidMidi.setMediaVolume(Math.max(0, Math.min(100, pv)));
-          refreshPhoneVolume();
         }
       }
 
@@ -1589,7 +1560,6 @@
     renderButtons();
     initMIDI();
     renderDelays();
-    initPhoneVolume();
     requestWakeLock();
     restoreVolumeControls();
   </script>
