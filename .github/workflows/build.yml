@@ -1,28 +1,36 @@
-name: build
+name: Build APK
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Organiser le projet
+
+      - name: Préparer le projet
         run: |
-          mkdir -p app/src/main/java/com/example/fp10ble
-          mv AndroidManifest.xml app/src/main/
-          mv app.build.gradle.kts app/build.gradle.kts
-          mv MainActivity.kt BleMidiSender.kt app/src/main/java/com/example/fp10ble/
+          unzip -q fp10-android.zip -d src
+          # Si un index.html est présent à la racine du dépôt, il remplace celui de l'app
+          if [ -f index.html ]; then cp index.html src/app/src/main/assets/index.html; fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
-      - run: gradle assembleDebug --no-daemon
+          gradle-version: 8.9
+
+      - name: Compiler l'APK
+        working-directory: src
+        run: gradle assembleDebug --no-daemon
+
       - uses: actions/upload-artifact@v4
         with:
-          name: fp10ble-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: FP10-Ctrl-apk
+          path: src/app/build/outputs/apk/debug/app-debug.apk
